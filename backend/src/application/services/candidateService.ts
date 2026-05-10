@@ -1,8 +1,11 @@
+import { PrismaClient } from '@prisma/client';
 import { Candidate } from '../../domain/models/Candidate';
 import { validateCandidateData } from '../validator';
 import { Education } from '../../domain/models/Education';
 import { WorkExperience } from '../../domain/models/WorkExperience';
 import { Resume } from '../../domain/models/Resume';
+
+const prisma = new PrismaClient();
 
 export const addCandidate = async (candidateData: any) => {
     try {
@@ -62,4 +65,63 @@ export const findCandidateById = async (id: number): Promise<Candidate | null> =
         console.error('Error al buscar el candidato:', error);
         throw new Error('Error al recuperar el candidato');
     }
+};
+
+export type UpdateCandidateStageInput = {
+    applicationId: number;
+    currentInterviewStep: number;
+};
+
+export type UpdateCandidateStageError =
+    | { status: 404; message: 'Application not found' }
+    | { status: 400; message: 'Application does not belong to this candidate' }
+    | { status: 400; message: 'Interview step not found' };
+
+export const updateCandidateStage = async (
+    candidateId: number,
+    { applicationId, currentInterviewStep }: UpdateCandidateStageInput,
+) => {
+    const application = await prisma.application.findUnique({
+        where: { id: applicationId },
+        select: { id: true, candidateId: true },
+    });
+
+    if (!application) {
+        const err: UpdateCandidateStageError = { status: 404, message: 'Application not found' };
+        throw err;
+    }
+    if (application.candidateId !== candidateId) {
+        const err: UpdateCandidateStageError = {
+            status: 400,
+            message: 'Application does not belong to this candidate',
+        };
+        throw err;
+    }
+
+    const step = await prisma.interviewStep.findUnique({
+        where: { id: currentInterviewStep },
+        select: { id: true },
+    });
+    if (!step) {
+        const err: UpdateCandidateStageError = { status: 400, message: 'Interview step not found' };
+        throw err;
+    }
+
+    const updated = await prisma.application.update({
+        where: { id: applicationId },
+        data: { currentInterviewStep },
+        include: {
+            interviewStep: { select: { id: true, name: true } },
+        },
+    });
+
+    return {
+        applicationId: updated.id,
+        candidateId: updated.candidateId,
+        positionId: updated.positionId,
+        currentInterviewStep: {
+            id: updated.interviewStep.id,
+            name: updated.interviewStep.name,
+        },
+    };
 };

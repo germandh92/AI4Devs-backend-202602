@@ -1,5 +1,9 @@
 import { Request, Response } from 'express';
-import { addCandidate, findCandidateById } from '../../application/services/candidateService';
+import {
+    addCandidate,
+    findCandidateById,
+    updateCandidateStage,
+} from '../../application/services/candidateService';
 
 export const addCandidateController = async (req: Request, res: Response) => {
     try {
@@ -28,6 +32,37 @@ export const getCandidateById = async (req: Request, res: Response) => {
         res.json(candidate);
     } catch (error) {
         res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+export const updateCandidateStageController = async (req: Request, res: Response) => {
+    try {
+        const candidateId = parseInt(req.params.id, 10);
+        if (isNaN(candidateId)) {
+            return res.status(400).json({ error: 'Invalid candidate ID format' });
+        }
+
+        const { applicationId, currentInterviewStep } = req.body ?? {};
+        if (
+            typeof applicationId !== 'number' ||
+            typeof currentInterviewStep !== 'number'
+        ) {
+            return res.status(400).json({
+                error: 'Body must include numeric "applicationId" and "currentInterviewStep"',
+            });
+        }
+
+        const result = await updateCandidateStage(candidateId, {
+            applicationId,
+            currentInterviewStep,
+        });
+        return res.status(200).json(result);
+    } catch (error: any) {
+        if (error && typeof error.status === 'number' && typeof error.message === 'string') {
+            return res.status(error.status).json({ error: error.message });
+        }
+        console.error('Error updating candidate stage:', error);
+        return res.status(500).json({ error: 'Internal Server Error' });
     }
 };
 
